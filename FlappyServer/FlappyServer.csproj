@@ -5,11 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>FlappyServer</AssemblyName>
     <RootNamespace>FlappyServer</RootNamespace>
-    <Version>2.2.6</Version>
-    <FileVersion>2.2.6</FileVersion>
-    <AssemblyVersion>2.2.6</AssemblyVersion>
+    <Version>2.2.6.1</Version>
+    <FileVersion>2.2.6.1</FileVersion>
+    <AssemblyVersion>2.2.6.1</AssemblyVersion>
     <!-- The server appends the source revision to the menu badge when build metadata is available. -->
-    <InformationalVersion>2.2.6</InformationalVersion>
+    <InformationalVersion>2.2.6.1</InformationalVersion>
     <Product>Flappy With Your Friends Server</Product>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
