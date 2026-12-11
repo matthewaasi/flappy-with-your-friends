@@ -14,28 +14,47 @@ export function createCustomization({ getAccount, isOpen, loadSkins, onEquip }) 
   const previews = new Map();
   let renderer, previewOwner, busy = false;
   let category = 'skins';
+  const storeButton = $('btn-coin-store');
+  const store = $('coin-store');
+  let catalogRequest = 0, appliedCatalog = 0;
 
-  async function loadCatalog() {
-    const response = await apiFetch('/api/customization', { cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    return response.json();
+  function setStoreEnabled(enabled) {
+    storeButton.disabled = !enabled;
+    storeButton.title = enabled ? '' : 'Coin Store is unavailable';
+    for (const button of list.querySelectorAll('[data-get-coins]')) button.disabled = !enabled || busy;
+    if (!enabled && store.open) store.close();
   }
 
-  const store = $('coin-store');
+  async function loadCatalog() {
+    const request = ++catalogRequest;
+    const response = await apiFetch('/api/customization', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    const catalog = await response.json();
+    if (request > appliedCatalog) {
+      appliedCatalog = request;
+      setStoreEnabled(catalog.coinStoreEnabled === true);
+    }
+    return catalog;
+  }
+
   const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
   let storeVisit = 0;
   async function openCoinStore(item, balance) {
+    if (storeButton.disabled || !isOpen()) return;
     const visit = ++storeVisit;
-    const shortfall = $('coin-store-shortfall');
-    shortfall.hidden = !item;
-    shortfall.textContent = item ? `You need ${Math.max(0, item.price - balance).toLocaleString()} more coins for ${item.name}.` : '';
-    const packs = $('coin-store-packs'), message = $('coin-store-status');
-    packs.replaceChildren();
-    message.textContent = 'Loading coin packs…';
-    store.showModal();
+    status.textContent = '';
     try {
       const catalog = await loadCatalog();
-      if (!store.open || visit !== storeVisit) return;
+      if (visit !== storeVisit || !isOpen()) return;
+      if (storeButton.disabled || !catalog.coinStoreEnabled) {
+        status.textContent = 'Coin Store is unavailable.';
+        return;
+      }
+      const shortfall = $('coin-store-shortfall');
+      shortfall.hidden = !item;
+      shortfall.textContent = item ? `You need ${Math.max(0, item.price - balance).toLocaleString()} more coins for ${item.name}.` : '';
+      const packs = $('coin-store-packs');
+      packs.replaceChildren();
       for (const pack of catalog.coinPacks) {
         const row = document.createElement('li');
         const name = document.createElement('span'), amount = document.createElement('strong'), price = document.createElement('b');
@@ -53,9 +72,9 @@ export function createCustomization({ getAccount, isOpen, loadSkins, onEquip }) 
         row.append(name, amount, price);
         packs.append(row);
       }
-      message.textContent = '';
+      store.showModal();
     } catch {
-      if (store.open && visit === storeVisit) message.textContent = 'Could not load coin packs. Close and reopen the store to retry.';
+      if (isOpen() && visit === storeVisit) status.textContent = 'Could not load coin packs. Try opening the store again.';
     }
   }
   $('btn-coin-store').addEventListener('click', () => openCoinStore());
@@ -221,6 +240,8 @@ export function createCustomization({ getAccount, isOpen, loadSkins, onEquip }) 
     button.disabled = busy || !account || (equipped && !removable) || (isSkin && !owned) || (!isSkin && !wallet);
     const getCoins = action === 'buy' && wallet?.coins < item.price;
     if (getCoins) {
+      button.dataset.getCoins = '';
+      button.disabled ||= storeButton.disabled;
       button.textContent = 'Get coins';
       button.setAttribute('aria-label', 'Open Coin Store for ' + item.name);
       button.setAttribute('aria-haspopup', 'dialog');
@@ -253,7 +274,7 @@ export function createCustomization({ getAccount, isOpen, loadSkins, onEquip }) 
       const data = await response.json().catch(() => ({}));
       if (data.code === 'insufficient_coins' && getAccount()?.name === name && Number.isFinite(data.balance)) {
         getAccount().wallet.coins = data.balance;
-        if (isOpen() && category === section && data.balance < item.price) {
+        if (!storeButton.disabled && isOpen() && category === section && data.balance < item.price) {
           openCoinStore(item, data.balance);
           return;
         }
@@ -298,7 +319,16 @@ export function createCustomization({ getAccount, isOpen, loadSkins, onEquip }) 
   });
 
   return {
-    open() { previews.clear(); tabs[0].click(); },
+    open() {
+      const visit = ++storeVisit;
+      appliedCatalog = catalogRequest;
+      setStoreEnabled(false);
+      loadCatalog().catch(() => {
+        if (isOpen() && visit === storeVisit && storeButton.disabled) status.textContent = 'Could not load Coin Store availability.';
+      });
+      previews.clear();
+      tabs[0].click();
+    },
     render,
     drawPreview,
   };

@@ -2148,6 +2148,21 @@ async Task CheckStore()
             "pack edits reach the public preview, reject stale saves and record both changes in the audit log");
         Task<HttpResponseMessage> EditPrice(string key, decimal expected, decimal value) => operatorHttp.PatchAsJsonAsync(store,
             new { packs = new Dictionary<string, object> { [key] = new { expected, value } } });
+        (await EditPrice("coinStoreEnabled", 1, 0)).EnsureSuccessStatusCode();
+        using var closedShop = JsonDocument.Parse(await http.GetStringAsync("/api/customization"));
+        using var adminShop = JsonDocument.Parse(await operatorHttp.GetStringAsync(store));
+        Check(!closedShop.RootElement.GetProperty("coinStoreEnabled").GetBoolean()
+            && closedShop.RootElement.GetProperty("coinPacks").GetArrayLength() == 0
+            && closedShop.RootElement.GetProperty("items").GetArrayLength() > 0
+            && adminShop.RootElement.GetProperty("packFields").EnumerateArray().Any(f => f.GetProperty("key").GetString() == "coin-pocketUsd")
+            && (await http.GetAsync(store)).StatusCode == HttpStatusCode.Forbidden,
+            "disabling the Coin Store hides public packs while preserving cosmetics and administrator editing");
+        (await EditPrice("coinStoreEnabled", 0, 1)).EnsureSuccessStatusCode();
+        using var reopenedShop = JsonDocument.Parse(await http.GetStringAsync("/api/customization"));
+        Check(reopenedShop.RootElement.GetProperty("coinStoreEnabled").GetBoolean()
+            && reopenedShop.RootElement.GetProperty("coinPacks").GetArrayLength() == 3
+            && accounts.Audit.Page(null).Any(e => e.Result == "Succeeded" && e.Fields.Contains("Enable Coin Store")),
+            "reopening the Coin Store restores the packs and records the change");
         Check((await EditPrice("coin-pocketSaleUsd", 1.19m, 1.49m)).StatusCode == HttpStatusCode.BadRequest
             && (await EditPrice("coin-pocketUsd", 1.49m, .99m)).StatusCode == HttpStatusCode.BadRequest,
             "changes to either price must keep the sale below the regular price");

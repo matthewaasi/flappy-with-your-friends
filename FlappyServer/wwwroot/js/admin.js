@@ -276,8 +276,14 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
         label.className = 'admin-control';
         label.textContent = field.label;
         const input = document.createElement('input');
-        Object.assign(input, { type: 'number', min: field.min, max: field.max, step: field.step,
-          required: !field.optional, name: field.key, defaultValue: field.optional && field.value === 0 ? '' : field.value });
+        input.name = field.key;
+        if (field.key === 'coinStoreEnabled') {
+          input.type = 'checkbox';
+          input.defaultChecked = field.value === 1;
+        } else {
+          Object.assign(input, { type: 'number', min: field.min, max: field.max, step: field.step,
+            required: !field.optional, defaultValue: field.optional && field.value === 0 ? '' : field.value });
+        }
         if (field.optional) input.placeholder = 'No sale';
         label.append(input);
         section.append(label);
@@ -291,9 +297,13 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
     const editsItems = form === $('store-form');
     let writing = false, visit = 0, owner, stale = false;
     const visible = () => !form.closest('[hidden]');
-    const valueOf = input => !input.required && input.value === '' && !input.validity.badInput ? 0 : input.valueAsNumber;
+    function valueOf(input) {
+      if (input.type === 'checkbox') return Number(input.checked);
+      return !input.required && input.value === '' && !input.validity.badInput ? 0 : input.valueAsNumber;
+    }
+    const savedValue = input => Number(input.type === 'checkbox' ? input.defaultChecked : input.defaultValue);
     const changedInputs = () => Array.from(form.querySelectorAll('input'))
-      .filter(input => valueOf(input) !== Number(input.defaultValue));
+      .filter(input => valueOf(input) !== savedValue(input));
 
     function update() {
       const inputs = changedInputs();
@@ -311,7 +321,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
       const orders = editsItems ? changedOrders() : {};
       const values = Object.fromEntries(changed.map(input => [input.name, editsItems
         ? { price: input.valueAsNumber, expectedPrice: Number(input.defaultValue) }
-        : { value: valueOf(input), expected: Number(input.defaultValue) }]));
+        : { value: valueOf(input), expected: savedValue(input) }]));
       writing = true;
       form.inert = true;
       save.disabled = true;
@@ -319,7 +329,10 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
       try {
         await adminRequest('/api/admin/store', { method: 'PATCH', headers: jsonHeaders,
           body: JSON.stringify(editsItems ? { prices: values, orders } : { [form.id === 'packs-form' ? 'packs' : 'rewards']: values }) });
-        for (const input of changed) input.defaultValue = input.value;
+        for (const input of changed) {
+          if (input.type === 'checkbox') input.defaultChecked = input.checked;
+          else input.defaultValue = input.value;
+        }
         for (const [category, order] of Object.entries(orders)) savedStoreOrders[category] = order.itemIds;
         if (visible()) status(successMessage);
       } catch (error) {
@@ -339,7 +352,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
       form.inert = true;
       save.disabled = true;
       try {
-        const catalog = await adminRequest('/api/customization', { cache: 'no-store' });
+        const catalog = await adminRequest('/api/admin/store', { cache: 'no-store' });
         if (request !== visit || !visible()) return;
         render(catalog);
         owner = me();

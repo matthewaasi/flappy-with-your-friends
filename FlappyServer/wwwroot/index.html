@@ -143,7 +143,7 @@
           <div class="customization-wallet">
             <output id="coin-balance" class="coin-amount" aria-label="Coin balance" hidden></output>
             <button id="coin-help" type="button" aria-label="How to earn coins" popovertarget="coin-guide">?</button>
-            <button id="btn-coin-store" class="glossy menu-button" type="button" aria-haspopup="dialog">Coin Store</button>
+            <button id="btn-coin-store" class="glossy menu-button" type="button" aria-haspopup="dialog" disabled>Coin Store</button>
           </div>
           <aside id="coin-guide" class="menu-card" popover="auto"><h3>How to earn coins</h3><p></p><ul></ul></aside>
           <button id="btn-customization-login" class="glossy menu-button" type="button" hidden>Log in</button>
@@ -408,7 +408,6 @@
     <p id="coin-store-shortfall" hidden></p>
     <p>Coin packs are coming soon. Prices are in USD.</p>
     <ul id="coin-store-packs" aria-label="Upcoming coin packs"></ul>
-    <p id="coin-store-status" role="status"></p>
     <form method="dialog"><button class="glossy alt menu-button" autofocus>Back to Customize</button></form>
   </dialog>
   <dialog id="create-lobby" class="menu-dialog menu-card" aria-labelledby="create-lobby-title">

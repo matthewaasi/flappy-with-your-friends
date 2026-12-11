@@ -15,9 +15,13 @@ internal static class CoinPacks
         new("coin-chest", "Coin Chest", 3500, 4.99m)
     ];
 
-    public static readonly StoreRewards.Field[] Fields = Catalog.SelectMany(pack => new StoreRewards.Field[] {
-        new(pack.AmountKey, "Coins per pack", pack.Name, pack.Coins, 1, int.MaxValue, 1),
-        new(pack.PriceKey, "Price (USD)", pack.Name, pack.PriceUsd, .01m, 999999.99m, .01m),
-        new(pack.SaleKey, "Sale price (USD, optional)", pack.Name, 0, .01m, 999999.99m, .01m, Optional: true)
-    }).ToArray();
+    public const string EnabledKey = "coinStoreEnabled";
+    public static readonly StoreRewards.Field[] Fields = [
+        new(EnabledKey, "Enable Coin Store", "Availability", 1, 1, 1),
+        .. Catalog.SelectMany(pack => new StoreRewards.Field[] {
+            new(pack.AmountKey, "Coins per pack", pack.Name, pack.Coins, 1, int.MaxValue, 1),
+            new(pack.PriceKey, "Price (USD)", pack.Name, pack.PriceUsd, .01m, 999999.99m, .01m),
+            new(pack.SaleKey, "Sale price (USD, optional)", pack.Name, 0, .01m, 999999.99m, .01m, Optional: true)
+        })
+    ];
 }

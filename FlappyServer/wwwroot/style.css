@@ -550,7 +550,9 @@ button.stat-plate:disabled { cursor: default; }
 #coin-store-packs b { grid-column: 2; grid-row: 1 / 3; }
 #coin-store-packs b:has(s) { display: grid; gap: 2px; text-align: right; color: #895000; }
 #coin-store-packs s { font-size: .85em; font-weight: normal; color: #675a4b; }
-#coin-store-status:empty { display: none; }
+#btn-coin-store:disabled, .cosmetic-actions [data-get-coins]:disabled {
+  filter: grayscale(1); opacity: .65; cursor: not-allowed;
+}
 #btn-customization-back, #btn-coin-store {
   flex: none; width: 116px; min-height: 44px; padding: 8px; font-size: 18px; white-space: nowrap;
 }
@@ -588,6 +590,7 @@ button.stat-plate:disabled { cursor: default; }
   background: #ffdf7b; color: #503510; font-weight: 800;
 }
 #game-coins { position: relative; font-size: 14px; }
+#title-coins { padding: 1px 6px; font-size: 12px; line-height: 1.25; font-weight: 700; gap: .3em; }
 #game-coin-gain { position: absolute; left: calc(100% + 5px); color: #503510; background: #ffdf7b; border-radius: 1em; padding: 1px 6px; }
 .auto-countdown { font-weight: 800; font-variant-numeric: tabular-nums; }
 .result-coins { display: flex; margin: 8px auto; }

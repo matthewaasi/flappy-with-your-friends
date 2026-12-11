@@ -666,15 +666,21 @@ public class Accounts
             _rewardValues[mode + "Coins"]);
     }
 
-    internal object StoreCatalog()
+    internal object StoreCatalog(bool forAdmin = false)
     {
         object Describe(StoreRewards.Field f) => new { f.Key, f.Label, f.Group, f.Min, f.Step, f.Max, f.Optional, value = _rewardValues[f.Key] };
-        lock (_lock) return new { items = _catalog, rewards = StoreRewards.Fields.Select(Describe).ToArray(),
-            coinPacks = CoinPacks.Catalog.Select(p => new { p.Id, p.Name, coins = (int)_rewardValues[p.AmountKey],
-                priceUsd = _rewardValues[p.PriceKey], salePriceUsd = _rewardValues[p.SaleKey] > 0 ? _rewardValues[p.SaleKey] : (decimal?)null }).ToArray(),
-            packFields = CoinPacks.Fields.Select(Describe).ToArray(),
-            pipesBeforeCoins = Customization.PipesBeforeCoins, milestonePipes = Customization.PipesPerMilestone,
-            milestoneCoins = Customization.MilestoneCoins };
+        lock (_lock)
+        {
+            bool enabled = _rewardValues[CoinPacks.EnabledKey] == 1;
+            return new {
+                items = _catalog, rewards = StoreRewards.Fields.Select(Describe).ToArray(), coinStoreEnabled = enabled,
+                coinPacks = (enabled ? CoinPacks.Catalog : []).Select(p => new { p.Id, p.Name, coins = (int)_rewardValues[p.AmountKey],
+                    priceUsd = _rewardValues[p.PriceKey], salePriceUsd = _rewardValues[p.SaleKey] > 0 ? _rewardValues[p.SaleKey] : (decimal?)null }).ToArray(),
+                packFields = (forAdmin || enabled ? CoinPacks.Fields : []).Select(Describe).ToArray(),
+                pipesBeforeCoins = Customization.PipesBeforeCoins, milestonePipes = Customization.PipesPerMilestone,
+                milestoneCoins = Customization.MilestoneCoins
+            };
+        }
     }
     internal IReadOnlyList<Customization.Item> Catalog => _catalog;
 

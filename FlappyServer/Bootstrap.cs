@@ -298,6 +298,8 @@ public static class Bootstrap
 
         app.MapGet("/api/customization", () =>
             Results.Json(accounts.StoreCatalog()));
+        app.MapGet("/api/admin/store", (HttpContext ctx) =>
+            RequireAdmin(ctx, accounts) ?? Results.Json(accounts.StoreCatalog(forAdmin: true)));
 
         async Task<IResult> SaveStore(HttpContext ctx, string? id)
         {
