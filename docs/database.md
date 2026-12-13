@@ -29,6 +29,8 @@ dotnet run --project FlappyTest -c Release --no-build
 node --test FlappyTest/netcode.test.mjs
 ```
 
+For replay integration checks, set `FLAPPY_TEST_POSTGRES_REPLAYS` to a fresh disposable database and run `dotnet run --project FlappyTest -- --replays`. Run `node --test FlappyTest/replays.test.mjs` to check playback interpolation and scrubbing.
+
 ## Deploy an image
 
 On normal startup, Flappy takes its exclusive database lease and applies pending schema migrations before serving traffic. An empty Flappy database is initialized automatically. A current database needs only the usual runtime grants. Startup stops if another game owns the lease, the migration history is incompatible, or a migration fails. A downgrade requires an explicit operator command.
@@ -43,7 +45,23 @@ For a single-login deployment, set `FLAPPY_POSTGRES` to the owner of the dedicat
 
 On a Linux Docker host, run `sh tools/test-schema-cutover.sh "$PREVIOUS_IMAGE" "$IMAGE"` before promoting a schema change. The rehearsal uses two local ORM game images and a disposable PostgreSQL 18 container. It verifies that an incompatible candidate exits and the previous image can serve its original data again.
 
+## Admin replays
+
+The server records each started solo run and multiplayer round in PostgreSQL, including guest players. Admins can find recordings under **Admin → Replays**. Recording starts when this version is deployed, and recordings are kept until an operator removes them.
+
+Release 2.2.7 applies `20261213014032_GameReplays`, which creates the three replay tables without changing existing account or game data. After running `--migrate` with the migration login, grant a restricted runtime login access. Substitute your runtime role for `flappy_app`.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON flappy_game_replays, flappy_replay_participants, flappy_replay_chunks TO flappy_app;
+```
+
+Set `FLAPPY_REPLAY_IP_KEY` to a persistent base64-encoded secret of at least 32 random bytes to enable guest IP search. Keep the key in deployment secrets and back it up separately. Changing it breaks IP lookups for recordings made with the old key. With the key unset, all games are still recorded and the guest IP filter is disabled.
+
+Behind a reverse proxy, set `FLAPPY_REPLAY_TRUSTED_PROXIES` to the comma-separated IP addresses of the immediate proxies that connect to Flappy. Configure each trusted proxy to append the actual incoming client address as the rightmost `X-Forwarded-For` value, or overwrite the header with that address. For a direct connection, leave this setting empty. Verify the configured path with a guest game and an exact IP search before relying on the filter.
+
 ## Rollback
+
+Downgrading past `20261213014032_GameReplays` drops the recordings. Include the replay tables in regular database backups.
 
 With separate migration and runtime logins, the `StoreRewards` migration requires `SELECT, INSERT, UPDATE` on `flappy_reward_settings` for the runtime login. Apply that grant after migrating and before starting the new image. Downgrading past this migration drops reward overrides.
 

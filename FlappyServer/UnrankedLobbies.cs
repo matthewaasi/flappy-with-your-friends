@@ -88,7 +88,8 @@ public sealed class UnrankedLobbies(Func<string, bool, GameHub> createHub, strin
         foreach (var lobby in lobbies) lobby.Hub.RefreshAppearance(accountName);
     }
 
-    public async Task AcceptAsync(WebSocket socket, string? accountName, CancellationToken requestAborted = default, string? guestKey = null, CancellationToken revoked = default)
+    public async Task AcceptAsync(WebSocket socket, string? accountName, CancellationToken requestAborted = default,
+        string? guestKey = null, CancellationToken revoked = default, string? replayAddress = null)
     {
         try
         {
@@ -108,7 +109,7 @@ public sealed class UnrankedLobbies(Func<string, bool, GameHub> createHub, strin
                 await GameHub.SendErrorAsync(socket, error!);
                 return;
             }
-            await lobby.Hub.HandleAsync(socket, accountName, join, guestKey: guestKey, revoked: revoked);
+            await lobby.Hub.HandleAsync(socket, accountName, join, guestKey: guestKey, revoked: revoked, replayAddress: replayAddress);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {

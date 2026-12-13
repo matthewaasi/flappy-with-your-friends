@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using FlappyCore;
+using FlappyServer.Persistence.Entities;
 
 namespace FlappyServer;
 
@@ -17,6 +18,7 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
     private const string RunIdPrefix = "solo-";
     private int _nextRunId;
     private readonly ConcurrentDictionary<int, Run> _activeRuns = new();
+    internal ReplayStore? Replays { get; init; }
 
     /// <summary>One live run: everything an admin observer needs to watch it
     /// (identity + the tuning/seed the client sim rebuilds from), the latest
@@ -124,13 +126,16 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
         }
     }
 
-    public async Task PlayAsync(WebSocket socket, string? account, CancellationToken requestAborted, string? guestKey = null)
+    public async Task PlayAsync(WebSocket socket, string? account, CancellationToken requestAborted, string? guestKey = null,
+        string? replayAddress = null)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
         using var joinTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         joinTimeout.CancelAfter(TimeSpan.FromSeconds(10));
         Task<string?>? input = null;
         Run? activeRun = null;
+        ReplayRecording? replay = null;
+        Func<Protocol.RoundStateMsg>? captureReplay = null;
         try
         {
             var line = await GameHub.ReceiveTextAsync(socket, joinTimeout.Token);
@@ -182,6 +187,14 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
                 seed, tuning, startYOffset);
             activeRun = run;
             _activeRuns[roundId] = run;
+            if (Replays is { } replays)
+            {
+                captureReplay = Capture;
+                replay = replays.Begin(join.Difficulty, version, tuning, [new ReplayParticipant
+                {
+                    PlayerId = 0, Name = run.PlayerName, AccountIdentity = accounts.CrewIdentity(account), GuestAddress = replayAddress,
+                }], Capture());
+            }
 
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(8));
             var tick = timer.WaitForNextTickAsync(lifetime.Token).AsTask();
@@ -239,8 +252,12 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
                         RetireRun(run, terminalJson: null);
                         return;
                     }
+                    var final = Capture();
+                    replay?.Record(final);
+                    replay?.Finish("Completed");
+                    replay = null;
                     var result = SaveResult(sim, join.Difficulty, account, account ?? guestKey, coinAwardId, rewards);
-                    var terminal = JsonSerializer.Serialize(new { type = "soloResult", state = Capture(), result }, Protocol.Json);
+                    var terminal = JsonSerializer.Serialize(new { type = "soloResult", state = final, result }, Protocol.Json);
                     RetireRun(run, terminal);
                     await SendAsync(socket, terminal, lifetime.Token);
                     using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -259,7 +276,9 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
                     }
                     // One serialization feeds the player socket and every admin
                     // observer: the checkpoint is identical for all of them.
-                    var snapshot = JsonSerializer.Serialize(new { type = "soloState", state = Capture() }, Protocol.Json);
+                    var state = Capture();
+                    replay?.Record(state);
+                    var snapshot = JsonSerializer.Serialize(new { type = "soloState", state }, Protocol.Json);
                     await SendAsync(socket, snapshot, lifetime.Token);
                     PublishSnapshot(run, snapshot);
                     nextSnapshot = now + SnapshotMs;
@@ -287,6 +306,11 @@ internal sealed class SoloGame(Leaderboard leaderboard, Accounts accounts, Stats
         }
         finally
         {
+            if (replay is not null && captureReplay is not null)
+            {
+                replay.Record(captureReplay());
+                replay.Finish("Interrupted");
+            }
             // An interrupted run (socket closed, server stopping) still ends the
             // observers' view; the death path already retired its own run.
             if (activeRun != null) RetireRun(activeRun, terminalJson: null);

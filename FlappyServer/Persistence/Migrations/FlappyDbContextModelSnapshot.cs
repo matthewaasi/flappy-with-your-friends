@@ -576,6 +576,55 @@ namespace FlappyServer.Persistence.Migrations
                     b.ToTable("flappy_store_state", (string)null);
                 });
 
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.GameReplay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Build")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ChunkFrames")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ForfeitedPlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastChunk")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastFrame")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("PipeWidth")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TickRate")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedUtc", "Id")
+                        .IsDescending();
+
+                    b.ToTable("flappy_game_replays", (string)null);
+                });
+
             modelBuilder.Entity("FlappyServer.Persistence.Entities.GuestDevice", b =>
                 {
                     b.Property<string>("TokenHash")
@@ -596,6 +645,53 @@ namespace FlappyServer.Persistence.Migrations
                     b.HasIndex("LastActiveUtc");
 
                     b.ToTable("flappy_guest_devices", (string)null);
+                });
+
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.ReplayChunk", b =>
+                {
+                    b.Property<Guid>("ReplayId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("ReplayId", "Index");
+
+                    b.ToTable("flappy_replay_chunks", (string)null);
+                });
+
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.ReplayParticipant", b =>
+                {
+                    b.Property<Guid>("ReplayId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AccountIdentity")
+                        .HasColumnType("text");
+
+                    b.Property<string>("GuestAddress")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsNpc")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ReplayId", "PlayerId");
+
+                    b.HasIndex("AccountIdentity", "ReplayId");
+
+                    b.HasIndex("GuestAddress", "ReplayId");
+
+                    b.ToTable("flappy_replay_participants", (string)null);
                 });
 
             modelBuilder.Entity("FlappyServer.Persistence.Entities.RewardSetting", b =>
@@ -653,9 +749,32 @@ namespace FlappyServer.Persistence.Migrations
                     b.Navigation("AccountNavigation");
                 });
 
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.ReplayChunk", b =>
+                {
+                    b.HasOne("FlappyServer.Persistence.Entities.GameReplay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.ReplayParticipant", b =>
+                {
+                    b.HasOne("FlappyServer.Persistence.Entities.GameReplay", null)
+                        .WithMany("Players")
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FlappyServer.Persistence.Entities.FlappyAccount", b =>
                 {
                     b.Navigation("FlappySessions");
+                });
+
+            modelBuilder.Entity("FlappyServer.Persistence.Entities.GameReplay", b =>
+                {
+                    b.Navigation("Players");
                 });
 #pragma warning restore 612, 618
         }

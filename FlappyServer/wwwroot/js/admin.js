@@ -5,6 +5,7 @@ import { ACCESSORY_OPTIONS, drawBirdSprite } from './birds.js';
 
 import { createAdminLoadout } from './admin-loadout.js';
 import { createRankedHistory } from './ranked-history.js';
+import { createReplayPanel } from './replays.js';
 
 const $ = id => document.getElementById(id);
 const jsonHeaders = { 'Content-Type': 'application/json' };
@@ -42,6 +43,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
   const coinsInput = $('admin-user-coins');
   const gamesPanel = $('admin-games');
   const gamesList = $('admin-games-list');
+  const replays = createReplayPanel(adminRequest);
   const scoreInputs = { easy: $('admin-score-easy'), hard: $('admin-score-hard'), race: $('admin-score-race') };
   const banButton = $('btn-admin-ban');
   let page = 1, query = '';
@@ -58,7 +60,8 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
   function openPanel(panel) {
     ++searchId;
     if (panel === 'changelog') openChangelog();
-    for (const name of ['gameplay', 'npcs', 'users', 'online-users', 'games', 'changelog', 'audit', 'store', 'xp']) {
+    if (panel !== 'replays') replays.close();
+    for (const name of ['gameplay', 'npcs', 'users', 'online-users', 'games', 'replays', 'changelog', 'audit', 'store', 'xp']) {
       $(`admin-${name}`).hidden = panel !== name;
       $(`btn-admin-${name}`).setAttribute('aria-pressed', String(panel === name));
     }
@@ -103,6 +106,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
   $('audit-older').onclick = () => { if (lastAuditId) { auditCursors.push(lastAuditId); lastAuditId = null; readAudit(); } };
   $('audit-newer').onclick = () => { if (auditCursors.length > 1) { auditCursors.pop(); readAudit(); } };
   $('btn-admin-changelog').addEventListener('click', () => openPanel('changelog'));
+  $('btn-admin-replays').addEventListener('click', () => { openPanel('replays'); replays.open(); });
 
   const storeItems = $('store-items');
   let savedStoreOrders = {};
@@ -918,7 +922,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
     loadGames();
     loadOnlineUsers();
   }, 3000);
-  $('btn-admin-back').addEventListener('click', back);
+  $('btn-admin-back').addEventListener('click', () => { replays.close(); back(); });
   $('btn-admin-clear-chat').addEventListener('click', async () => {
     if (!confirm('Clear the entire chat history?')) return;
     const button = $('btn-admin-clear-chat');
@@ -935,6 +939,7 @@ export function initAdmin({ showAdmin, back, accountEdited, spectate, me, openCh
     if (panel === 'store') openStore();
     else openPanel(panel);
     if (panel === 'games') loadGames();
+    else if (panel === 'replays') replays.open();
     else if (panel === 'online-users') showOnlineUsers();
     else if (panel === 'npcs') loadNpcSettings();
     else if (panel === 'gameplay') loadGameSettings();

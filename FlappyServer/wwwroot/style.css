@@ -762,6 +762,19 @@ form.has-edits .admin-save-group button { border-color: #962226; background: #a7
 #admin-user-list button[aria-pressed="true"] { background: #c6e9eb; border-color: #2e6674; }
 #admin-user-list button span, .admin-pagination { font-size: 13px; }
 .admin-pagination { justify-content: space-between; }
+#replays-list { display: grid; gap: 8px; margin: 10px 0; list-style: none; }
+#replays-list > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border: 1px solid #a0bdbe; border-radius: 8px; background: #fff;
+}
+#replays-list p, #replays-status, #replays-view-status { color: #375b62; font-size: 14px; }
+.replay-stage { position: relative; width: min(100%, 960px); margin: 0 auto; border-radius: 8px; overflow: hidden; background: #b4dae0; }
+.replay-stage canvas { display: block; width: 100%; height: auto; }
+#replays-overlay { position: absolute; inset: 0; pointer-events: none; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0; }
+.replay-timeline { flex: 1 1 140px; }
+.replay-timeline input { padding: 0; accent-color: #184451; }
+#replays-time { align-self: flex-end; padding-bottom: 10px; font-variant-numeric: tabular-nums; }
 .admin-user-preview, .admin-grant { display: flex; align-items: center; gap: 8px; }
 .admin-user-preview canvas { width: 104px; height: 85px; }
 .admin-grant { min-height: 42px; font-weight: 700; }

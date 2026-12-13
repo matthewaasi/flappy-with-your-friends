@@ -457,6 +457,7 @@
         <button id="btn-admin-users" class="admin-button" aria-pressed="false">Users</button>
         <button id="btn-admin-online-users" class="admin-button" aria-pressed="false">Online Users</button>
         <button id="btn-admin-games" class="admin-button" aria-pressed="false">Active Games</button>
+        <button id="btn-admin-replays" class="admin-button" aria-pressed="false">Replays</button>
         <button id="btn-admin-audit" class="admin-button" aria-pressed="false">Audit Log</button>
         <button id="btn-admin-changelog" class="admin-button" aria-pressed="false">Changelog</button>
         <button id="btn-admin-clear-chat" class="admin-button admin-danger">Clear Chat</button>
@@ -656,6 +657,45 @@
         <h2 id="admin-games-title">Active games</h2>
         <p id="admin-games-status" role="status"></p>
         <ul id="admin-games-list"></ul>
+      </section>
+      <section id="admin-replays" class="admin-card" aria-labelledby="admin-replays-title" hidden>
+        <div id="replays-library">
+          <div class="admin-toolbar">
+            <h2 id="admin-replays-title">Replays</h2>
+            <form id="replays-search" class="admin-actions" autocomplete="off">
+              <label class="admin-control">Player <input id="replays-player" maxlength="32" placeholder="Account name"></label>
+              <label class="admin-control">Guest IP address <input id="replays-address" maxlength="64" placeholder="IPv4 or IPv6" spellcheck="false"></label>
+              <button class="admin-button admin-primary">Search</button>
+            </form>
+          </div>
+          <p id="replays-status" role="status"></p>
+          <ul id="replays-list"></ul>
+          <div class="admin-pagination">
+            <button id="replays-newer" class="admin-button" disabled>Newer</button>
+            <button id="replays-older" class="admin-button" disabled>Older</button>
+          </div>
+        </div>
+        <div id="replays-viewer" hidden>
+          <div class="admin-toolbar">
+            <div><h2 id="replays-view-title"></h2><p id="replays-view-details"></p></div>
+            <button id="replays-back" class="admin-button">Back to Replays</button>
+          </div>
+          <div id="replays-stage" class="replay-stage" hidden>
+            <canvas id="replays-world" width="960" height="600" aria-label="Recorded gameplay"></canvas>
+            <canvas id="replays-overlay" width="960" height="600" aria-hidden="true"></canvas>
+          </div>
+          <div class="replay-controls">
+            <div class="admin-actions">
+              <button id="replays-play" class="admin-button admin-primary">Play</button>
+              <button id="replays-restart" class="admin-button">Restart</button>
+              <label class="admin-control">Speed <select id="replays-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+              <label class="admin-control" id="replays-follow-control">Camera <select id="replays-follow"></select></label>
+            </div>
+            <label class="admin-control replay-timeline">Timeline <input id="replays-seek" type="range" min="0" max="0" value="0"></label>
+            <output id="replays-time" for="replays-seek"></output>
+          </div>
+          <p id="replays-view-status" role="status"></p>
+        </div>
       </section>
     </div>
   </div>

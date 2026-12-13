@@ -17,6 +17,12 @@ docker build -t flappy:latest .
 
 Use a dedicated PostgreSQL 18 database and set `FLAPPY_POSTGRES`. The game applies pending schema migrations before listening on port 8080. If the runtime login has restricted permissions, have the deployment job run the image with `--migrate` using the migration login and grant access to any new tables before starting the game. The [database runbook](docs/database.md) covers Genesis adoption, runtime grants, legacy imports, readiness, and rollback.
 
+### Upgrade to 2.2.7
+
+The release image is `ghcr.io/matthewaasi/flappy-with-your-friends:2.2.7`. Back up the database and follow the [upgrade procedure](docs/database.md#deploy-an-image). The `20261213014032_GameReplays` migration adds the replay tables. For a restricted runtime login, follow the [replay grants](docs/database.md#admin-replays) before starting the container.
+
+To look up recordings by guest IP, set **Replay IP key** in the Unraid template before admitting players. Use a persistent base64 secret of at least 32 random bytes, such as one generated with `openssl rand -base64 32`. If using a reverse proxy, set **Replay trusted proxies** to the immediate proxies' IP addresses as seen by the container. Verify the deployment by playing a guest run and finding it under **Admin → Replays** using its IP address.
+
 ## 3. Reverse proxy for your domain
 
 **Caddy** (simplest — automatic HTTPS):
@@ -41,6 +47,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;      # WebSocket upgrade
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_read_timeout 3600s;                    # keep long-lived WS alive
     }
 }

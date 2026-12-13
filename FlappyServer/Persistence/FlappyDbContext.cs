@@ -41,9 +41,34 @@ public partial class FlappyDbContext : DbContext
     public virtual DbSet<FlappyStoreState> FlappyStoreStates { get; set; }
 
     public DbSet<GuestDevice> GuestDevices => Set<GuestDevice>();
+    internal DbSet<GameReplay> GameReplays => Set<GameReplay>();
+    internal DbSet<ReplayParticipant> ReplayParticipants => Set<ReplayParticipant>();
+    internal DbSet<ReplayChunk> ReplayChunks => Set<ReplayChunk>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<GameReplay>(entity =>
+        {
+            entity.ToTable("flappy_game_replays");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.HasIndex(e => new { e.StartedUtc, e.Id }).IsDescending(true, true);
+            entity.HasMany(e => e.Players).WithOne().HasForeignKey(e => e.ReplayId);
+        });
+        modelBuilder.Entity<ReplayParticipant>(entity =>
+        {
+            entity.ToTable("flappy_replay_participants");
+            entity.HasKey(e => new { e.ReplayId, e.PlayerId });
+            entity.HasIndex(e => new { e.AccountIdentity, e.ReplayId });
+            entity.HasIndex(e => new { e.GuestAddress, e.ReplayId });
+        });
+        modelBuilder.Entity<ReplayChunk>(entity =>
+        {
+            entity.ToTable("flappy_replay_chunks");
+            entity.HasKey(e => new { e.ReplayId, e.Index });
+            entity.HasOne<GameReplay>().WithMany().HasForeignKey(e => e.ReplayId);
+        });
+
         modelBuilder.Entity<FlappyAccount>(entity =>
         {
             entity.HasKey(e => e.Name).HasName("flappy_accounts_pkey");

@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using FlappyCore;
+using FlappyServer.Persistence.Entities;
 
 namespace FlappyServer;
 
@@ -43,6 +44,7 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
     private bool _lobbyOver;
     private bool _npcEligible;
     internal Random NpcDifficultyRandom { private get; init; } = Random.Shared;
+    internal ReplayStore? Replays { private get; init; }
 
     private sealed class Client(int id, string name, string? accountName, GameOutbox? outbox)
     {
@@ -51,6 +53,7 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
         public string? AccountName { get; } = accountName;
         public GameOutbox? Outbox { get; } = outbox;
         public bool IsNpc => Outbox is null;
+        public string? ReplayAddress { get; init; }
         public string Skin = Skins.DefaultId;
         public BirdAccessory Accessories;
         public int? Level;
@@ -108,6 +111,8 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
         public NpcTuning Npcs { get; } = npcs;
         public RunRewards Rewards { get; } = rewards;
         public bool NpcsFinishing;
+        public ReplayRecording? Replay;
+        public bool ReplayInterrupted;
         public HashSet<Client> IdleCandidates { get; } = new();
         public Racer? Shared;
         public List<Client> Team { get; } = new();
@@ -257,7 +262,8 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
     /// matchmaker, which validates before queueing) hand the join in instead
     /// of the hub reading it a second time.</summary>
     public async Task HandleAsync(WebSocket socket, string? accountName = null, Protocol.JoinMsg? preReadJoin = null,
-        Task<string?>? firstInput = null, Func<bool>? moderated = null, string? guestKey = null, CancellationToken revoked = default)
+        Task<string?>? firstInput = null, Func<bool>? moderated = null, string? guestKey = null,
+        CancellationToken revoked = default, string? replayAddress = null)
     {
         using var outbox = new GameOutbox(socket);
         Client? client = null;
@@ -293,6 +299,7 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
                         Accessories = profile?.VisibleAccessories ?? BirdAccessory.None,
                         IsAdmin = profile?.Admin == true,
                         StatsKey = accountName ?? guestKey,
+                        ReplayAddress = replayAddress,
                         Wins = _stats?.GetUser(accountName ?? guestKey)?.Wins ?? 0,
                         Competitive = _ranked,
                         CompRating = _ranked && accountName is not null ? _ratings!.Get(accountName).Rating : 0,
@@ -722,9 +729,13 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
         }
         else
         {
-            if (!round.Racers.Remove(client.Id)) return;
+            if (round.Racers.Count == 1 && round.Racers.ContainsKey(client.Id)) round.Replay?.Record(Capture(round));
+            if (!round.Racers.Remove(client.Id, out var departed)) return;
             if (round.Racers.Count > 0)
             {
+                if (!client.IsNpc && departed.DeathFrame is null && round.Racers.Values.All(racer => racer.Client.IsNpc))
+                    round.ReplayInterrupted = true;
+                round.Replay?.Record(Capture(round));
                 ScheduleResultsIfAllDead(round);
                 return;
             }
@@ -735,6 +746,11 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
 
     private void CancelRound(Round round)
     {
+        if (round.Replay is { } replay)
+        {
+            if (round.Racers.Count > 0) replay.Record(Capture(round));
+            replay.Finish("Interrupted");
+        }
         _round = null;
         ReadyNpcsForNextRace();
         var canceled = Protocol.Serialize(new Protocol.RoundCanceledMsg { RoundId = round.Id });
@@ -790,6 +806,10 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
     {
         if (_round != round) return;
         var state = Capture(round);
+        BeginReplay(round, state);
+        round.Replay?.Record(state);
+        var outcome = quitter is not null ? "Forfeit" : round.ReplayInterrupted ? "Interrupted" : "Completed";
+        round.Replay?.Finish(outcome, quitter?.Id);
         PublishResult(round.DuelId, round.Participants.ToArray(), state, quitter, round);
     }
 
@@ -1029,6 +1049,7 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
 
     private void Step(Round round)
     {
+        bool collision = false;
         foreach (var racer in round.Racers.Values)
         {
             int flaps = 0;
@@ -1060,6 +1081,7 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
             racer.Sim.Step(advanceCourse: round.ResultsFrame is null);
             if (racer.DeathFrame is null && racer.Sim.State == GameSim.Phase.Dead)
             {
+                collision = true;
                 racer.DeathFrame = racer.Sim.Frame;
                 racer.Pending.Clear();
                 int score = racer.Sim.Score;
@@ -1079,6 +1101,20 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
             }
         }
         round.Frame++;
+        if (Replays is not null && round.Frame == GameSim.CountdownTicks) BeginReplay(round, Capture(round));
+        if (collision && round.Replay is { } replay) replay.Record(Capture(round));
+    }
+
+    private void BeginReplay(Round round, Protocol.RoundStateMsg state)
+    {
+        if (round.Replay is not null || Replays is not { } replays) return;
+        var mode = _ranked ? "ranked" : !allowModeChanges ? "quick" : round.Mode;
+        var players = round.Participants.Select(client => new ReplayParticipant
+        {
+            PlayerId = client.Id, Name = client.Name, IsNpc = client.IsNpc,
+            AccountIdentity = accounts.CrewIdentity(client.AccountName), GuestAddress = client.ReplayAddress,
+        }).ToArray();
+        round.Replay = replays.Begin(mode, serverVersion ?? "unknown", round.Tuning, players, state);
     }
 
     private static Protocol.RoundStateMsg Capture(Round round) => new()
@@ -1104,7 +1140,9 @@ public sealed class GameHub(Action<string> log, Leaderboard leaderboard, Account
             if (accounts.CoinProgress(client.AccountName, round.Id, score, multiplayer: true, rules: round.Rewards) is { } progress)
                 Send(client, progress);
         }
-        var json = Protocol.Serialize(Capture(round));
+        var state = Capture(round);
+        round.Replay?.Record(state);
+        var json = Protocol.Serialize(state);
         foreach (var peer in AllOutboxes()) peer.Publish(json);
     }
 

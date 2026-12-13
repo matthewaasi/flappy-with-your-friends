@@ -375,8 +375,10 @@ public sealed class Matchmaker : IDisposable
         ticket.Dispatched.TrySetResult(true);
     }
 
+    internal ReplayStore? Replays { private get; init; }
+
     private GameHub CreateHub() =>
-        new(_log, _leaderboard, _accounts, _records, _stats, _serverVersion, _gameplay, _ratings, stopping: _stopping);
+        new(_log, _leaderboard, _accounts, _records, _stats, _serverVersion, _gameplay, _ratings, stopping: _stopping) { Replays = Replays };
 
     public void Dispose()
     {

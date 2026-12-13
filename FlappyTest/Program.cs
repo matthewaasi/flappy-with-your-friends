@@ -33,6 +33,14 @@ if (args is ["--store"])
     return failures == 0 ? 0 : 1;
 }
 
+if (args is ["--replays"])
+{
+    var connection = Environment.GetEnvironmentVariable("FLAPPY_TEST_POSTGRES_REPLAYS")
+        ?? throw new InvalidOperationException("Set FLAPPY_TEST_POSTGRES_REPLAYS to a disposable database.");
+    await ReplayTests.Run(connection, Check);
+    return failures == 0 ? 0 : 1;
+}
+
 if (Environment.GetEnvironmentVariable("FLAPPY_TEST_POSTGRES_MIGRATION") is { Length: > 0 } postgres)
     PostgresMigrationTests.Run(postgres, Check);
 
@@ -753,12 +761,14 @@ static bool CoursesIdentical(long seedA, long seedB, int ticks)
         "signed-in WS client joins under the account name, not the claimed one");
 
     var me = JsonDocument.Parse(await http.GetStringAsync("/api/auth/me")).RootElement;
-    Check(me.GetProperty("xp").GetInt32() > 0, "MP round credits XP to the signed-in account");
+    var mpScore = standings[0].GetProperty("score").GetInt32();
+    var privateMultiplier = StoreRewards.Fields.Single(field => field.Key == "privateXp").DefaultValue;
+    var expectedXp = (long)decimal.Floor(Accounts.XpForRun(mpScore) * privateMultiplier);
+    Check(me.GetProperty("xp").GetInt64() == expectedXp, "MP round credits the signed-in account the configured private-lobby XP");
     var playerProfile = await http.GetFromJsonAsync<JsonElement>("/api/profile?name=MpAce");
     Check(playerProfile.GetProperty("rounds").GetInt32() == 1 && standings[1].GetProperty("wins").GetInt32() == 0,
         "a guest using the account display name has independent wins and cannot credit the account's rounds");
     var guestResult = await wing.RecvType("roundResult");
-    var mpScore = standings[0].GetProperty("score").GetInt32();
     var mpCoins = res.TryGetProperty("coinsGained", out var paidCoins) ? paidCoins.GetInt64() : 0;
     Check((mpCoins > 0) == (mpScore > 10)
         && mpCoins == me.GetProperty("wallet").GetProperty("coins").GetInt64()

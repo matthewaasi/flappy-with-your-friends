@@ -9,6 +9,7 @@ internal sealed class GameDatabase : IDisposable
 {
     private readonly NpgsqlConnection lease;
     private readonly DbContextOptions<FlappyDbContext> options;
+    private readonly DbContextOptions<FlappyDbContext> replayOptions;
     private readonly object gate = new();
 
     private NpgsqlTransaction? transaction;
@@ -39,6 +40,7 @@ internal sealed class GameDatabase : IDisposable
 
     internal GameDatabase(string connectionString, bool migrateOnStartup = false)
     {
+        replayOptions = new DbContextOptionsBuilder<FlappyDbContext>().UseNpgsql(connectionString).Options;
         lease = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
         options = new DbContextOptionsBuilder<FlappyDbContext>().UseNpgsql(lease).Options;
         try
@@ -60,6 +62,15 @@ internal sealed class GameDatabase : IDisposable
                 throw new InvalidOperationException("Database revision mismatch. Run this image with --migrate first.");
         }
         catch { lease.Dispose(); throw; }
+    }
+
+    // Replay traffic uses a pooled connection so chunk reads and writes do not
+    // hold the connection lock used by the live game and account stores.
+    internal FlappyDbContext OpenReplayContext()
+    {
+        if (lease.State != System.Data.ConnectionState.Open)
+            throw new IOException("The game database lease was lost. Restart the server.");
+        return new FlappyDbContext(replayOptions);
     }
 
     public T Read<T>(Func<FlappyDbContext, T> operation)

@@ -14,7 +14,7 @@ namespace FlappyServer;
 /// Builds the whole game app (static web client + WebSocket lobby). Shared by
 /// Program.cs and the test harness so tests exercise the real pipeline.
 /// </summary>
-public static class Bootstrap
+public static partial class Bootstrap
 {
     /// <summary>Web-default (camelCase) JSON options. GET /api/chat goes through
     /// Results.Json, which already uses these; the SSE stream must serialize with
@@ -99,6 +99,7 @@ public static class Bootstrap
         ratings ??= new Ratings();
         changelog ??= new Changelog();
         var audit = accounts.Audit;
+        var replays = accounts.Database is { } database ? new ReplayStore(database) : null;
         app.Use(async (ctx, next) =>
         {
             try { await next(); }
@@ -111,7 +112,8 @@ public static class Bootstrap
         app.Use(async (ctx, next) =>
         {
             var route = (ctx.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "";
-            bool mutation = !HttpMethods.IsGet(ctx.Request.Method) && (route.StartsWith("/api/admin/", StringComparison.Ordinal)
+            bool mutation = !HttpMethods.IsGet(ctx.Request.Method) && route != "/api/admin/replays/search"
+                && (route.StartsWith("/api/admin/", StringComparison.Ordinal)
                 || route is "/api/chat/delete" or "/api/chat/clear");
             if (!mutation || ResolveAccountName(ctx, accounts) is not { } actor || !accounts.IsAdmin(actor))
             {
@@ -149,15 +151,18 @@ public static class Bootstrap
             return Results.Json(new { entries = page.Take(50), more = page.Count > 50 });
         });
         app.Lifetime.ApplicationStopped.Register(stats.Dispose);
+        if (replays is not null) app.Lifetime.ApplicationStopped.Register(replays.Dispose);
+        MapReplays(app, accounts, replays);
         var logLine = log ?? (msg => ServerLog.Info($"[flappy] {msg}"));
         var unranked = new UnrankedLobbies((mode, allowModeChanges) => new GameHub(logLine, leaderboard, accounts, records, stats,
-            ResolveVersion(), gameplay, initialMode: mode, allowModeChanges: allowModeChanges), ResolveVersion());
+            ResolveVersion(), gameplay, initialMode: mode, allowModeChanges: allowModeChanges,
+            stopping: app.Lifetime.ApplicationStopping) { Replays = replays }, ResolveVersion());
         // The Competitive track is a matchmaker over the same hub code: Race
         // mode only, signed-in accounts only, Glicko-2 ratings at stake. It
         // queues players and spins up as many lobbies as the queue needs —
         // close ratings first, widening after 30s so nobody waits forever.
         var matchmaker = new Matchmaker(logLine, leaderboard, accounts, records, stats, ResolveVersion(), gameplay, ratings,
-            stopping: app.Lifetime.ApplicationStopping);
+            stopping: app.Lifetime.ApplicationStopping) { Replays = replays };
 
         // Users online right now: one open chat stream per browser tab (the
         // stream rides along with the page through menu and game), with the
@@ -225,17 +230,21 @@ public static class Bootstrap
                 return;
             }
             var ranked = string.Equals(ctx.Request.Query["track"], "ranked", StringComparison.OrdinalIgnoreCase);
+            var replayAddress = accountName is null ? replays?.GuestAddress(ctx) : null;
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            using var stopPlaying = app.Lifetime.ApplicationStopping.Register(ws.Abort);
             using var disconnect = watch?.Closed.Register(ws.Abort);
             var presence = stats.OpenPresence(accountName is null ? null : ctx.Request.Cookies[Accounts.CookieName]);
             try
             {
                 if (ranked) await matchmaker.AcceptAsync(ws, accountName, () => watch?.Moderated == true, watch?.Closed ?? default, ctx.RequestAborted);
-                else await unranked.AcceptAsync(ws, accountName, ctx.RequestAborted, accountName == null ? Persistence.GuestPreferences.ActiveKey(ctx, accounts.Database) : null, watch?.Closed ?? default);
+                else await unranked.AcceptAsync(ws, accountName, ctx.RequestAborted,
+                    accountName == null ? Persistence.GuestPreferences.ActiveKey(ctx, accounts.Database) : null,
+                    watch?.Closed ?? default, replayAddress);
             }
             finally { stats.ClosePresence(presence); }
         });
-        var solo = new SoloGame(leaderboard, accounts, stats, gameplay, ResolveVersion());
+        var solo = new SoloGame(leaderboard, accounts, stats, gameplay, ResolveVersion()) { Replays = replays };
         app.Map("/ws/solo", async ctx =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest)
@@ -251,11 +260,14 @@ public static class Bootstrap
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
+            var replayAddress = accountName is null ? replays?.GuestAddress(ctx) : null;
             using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
             using var disconnect = watch?.Closed.Register(socket.Abort);
-            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, watch?.Closed ?? default);
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, watch?.Closed ?? default,
+                app.Lifetime.ApplicationStopping);
             var presence = stats.OpenPresence(accountName is null ? null : ctx.Request.Cookies[Accounts.CookieName]);
-            try { await solo.PlayAsync(socket, accountName, lifetime.Token, accountName == null ? Persistence.GuestPreferences.ActiveKey(ctx, accounts.Database) : null); }
+            try { await solo.PlayAsync(socket, accountName, lifetime.Token,
+                accountName == null ? Persistence.GuestPreferences.ActiveKey(ctx, accounts.Database) : null, replayAddress); }
             finally { stats.ClosePresence(presence); }
         });
         app.MapGet("/api/lobbies", (HttpContext ctx) =>

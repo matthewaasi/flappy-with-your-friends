@@ -17,6 +17,11 @@
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/matthewaasi/flappy-with-your-friends/main/flappy.ico</Icon>
   <Changes>
+### 2.2.7
+- Admin Replays stores started solo runs and multiplayer rounds, including guests, in PostgreSQL.
+- Search by account or guest IP address, then watch, scrub, change playback speed, or follow a racer.
+- The GameReplays migration adds three replay tables. Configure a persistent replay IP key and trusted proxies to enable guest IP lookup behind a reverse proxy.
+
 ### 1.3
 - Global chat on the main menu: server-stored history everyone on the
   server shares (desktop side panel, mobile bottom sheet).
@@ -52,4 +57,6 @@
   </Changes>
   <Config Name="Web Port" Target="8080" Default="8080" Mode="tcp" Description="Port the game (web + WebSocket) listens on inside the container" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="PostgreSQL connection" Target="FLAPPY_POSTGRES" Default="" Description="Npgsql connection string for the dedicated Flappy database on PostgreSQL 18 or newer" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Replay IP key" Target="FLAPPY_REPLAY_IP_KEY" Default="" Description="Persistent base64 secret of at least 32 random bytes. Set it before recording games you want to find by guest IP." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Replay trusted proxies" Target="FLAPPY_REPLAY_TRUSTED_PROXIES" Default="" Description="Comma-separated IP addresses of the immediate proxies that send the client address in X-Forwarded-For. Leave blank for direct connections." Type="Variable" Display="always" Required="false" Mask="false"/>
 </Container>
